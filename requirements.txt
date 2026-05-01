@@ -1,0 +1,3 @@
+ncm>=0.0.68
+pandas>=3.0.1
+requests>=2.32.4

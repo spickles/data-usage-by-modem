@@ -1,0 +1,36 @@
+# Credentials and secrets
+settings.py
+*.env
+.env
+secrets.*
+config.yaml
+config.yml
+*.key
+*.pem
+
+# Data files that may contain sensitive information
+*.csv
+*.log
+
+# Release archives
+*.zip
+
+# Test suite
+tests/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# macOS
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
+
+# Markdown files — exclude all except README.md
+*.md
+!README.md
