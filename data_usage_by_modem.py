@@ -29,7 +29,7 @@ try:
 except ImportError:
     settings = None
 
-VERSION = '1.3.0'
+VERSION = '1.3.1'
 
 
 class DataUsageByModem:
@@ -150,6 +150,32 @@ class DataUsageByModem:
 
         return api_keys
     # // END _load_api_keys()
+
+
+    @staticmethod
+    def seconds_to_hms(seconds) -> str:
+        """
+            Convert a number of seconds to HH:MM:SS format.
+
+            Parameters:
+                seconds (int|float|None) -> Required: The number of seconds to convert.
+
+            Returns:
+                A string in "HH:MM:SS" format, or "N/A" if the input is None or not a number.
+        """
+
+        if seconds is None:
+            return 'N/A'
+        try:
+            total_seconds = int(seconds)
+        except (TypeError, ValueError):
+            return 'N/A'
+
+        hours = total_seconds // 3600
+        minutes = (total_seconds % 3600) // 60
+        secs = total_seconds % 60
+        return f'{hours:02d}:{minutes:02d}:{secs:02d}'
+    # // END seconds_to_hms()
 
 
     @staticmethod
@@ -290,6 +316,7 @@ class DataUsageByModem:
                         'imei': interface['imei'],
                         'iccid': interface['iccid'],
                         'mdn': interface['mdn'],
+                        'uptime': self.seconds_to_hms(interface.get('uptime')),
                         'number_of_days': days,
                         'usage': self.bytes_to_human_readable(total_usage)
                     }
@@ -764,6 +791,7 @@ class DataUsageByModem:
 
         logging.info(f'Logging initialized at level \'{logging.getLevelName(self.log_level)}\'')
         logging.info(f'Script version: {VERSION}', extra={'file_only': True})
+        logging.info(f'Invocation: {" ".join(sys.argv)}', extra={'file_only': True})
 
         if 'file_handler' in log_handlers:
             logging.info(f'Log file: {self.yellow}{self.log_file}{self.reset}')
@@ -817,8 +845,6 @@ class DataUsageByModem:
 
         filename = f'{self.script_name}_{"_".join(str(d) for d in self.days)}_days_{self.timestamp}.csv'
 
-        logging.info(f'\nWriting data to .csv file: {self.yellow}{filename}{self.reset}')
-
         rows = []
         headers = None
 
@@ -834,6 +860,13 @@ class DataUsageByModem:
                     headers = {k: k.replace('_', ' ').title() for k in row.keys()}
 
                 rows.append(row)
+
+        if not rows:
+            logging.warning('\nNo data to write. No routers matched the specified filters, '
+                            'or no modem interfaces were found.')
+            return
+
+        logging.info(f'\nWriting data to .csv file: {self.yellow}{filename}{self.reset}')
 
         df = pd.DataFrame(rows)
         df = df.rename(columns=headers)
@@ -1054,12 +1087,25 @@ class CustomArgParse(argparse.ArgumentParser):
         # We can pass in a list of days, but we cannot use 'split' on an integer
         days = [int(day.strip()) for day in str(value).split(',')]
         valid = []
+        invalid = []
 
         for day in days:
             if 1 <= day <= 90:
                 valid.append(day)
             else:
-                print(f'Number of days {day} must be between 1 and 90. Removing from the list.')
+                invalid.append(day)
+
+        # Report any invalid values that were removed
+        for day in invalid:
+            print(f'Number of days \'{day}\' is outside the valid range. '
+                  f'The API only supports 1-90 days. Removing from the list.')
+
+        # If ALL values were invalid, fail argument parsing entirely
+        if not valid:
+            raise argparse.ArgumentTypeError(
+                'All specified day values are outside the valid range (1-90). '
+                'The API only supports days between 1 and 90.'
+            )
 
         return valid
     # // END valid_number_of_days()

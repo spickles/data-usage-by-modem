@@ -151,6 +151,11 @@ back to `settings.py`.  Raises `LogThenSystemExit` if any key is missing.
 
 Converts a raw byte count to a human-readable string (`MB`, `GB`, or `TB`).
 
+#### `seconds_to_hms(seconds)` *(static)*
+
+Converts a number of seconds to `HH:MM:SS` format.  Returns `'N/A'` if the input is `None` or
+not a valid number.
+
 #### `can_write_to_log_file()`
 
 Tests whether the log file path is writable by attempting to open it in append mode.  Creates
@@ -168,7 +173,8 @@ to the caller.
 
 Iterates over `self.all_routers` and, for each router, fetches its modem interfaces and calls
 `get_cellular_usage()` for every day range in `self.days`.  Appends the resulting usage data to
-the router's `interfaces` list.  Limited to the first two modem interfaces per router.
+the router's `interfaces` list.  Limited to the first two modem interfaces per router.  Includes
+the modem's `uptime` (converted from seconds to `HH:MM:SS` format) in the interface data.
 
 #### `generate_router_url(_filter)`
 
@@ -316,6 +322,45 @@ any values outside the range 1–90, printing a notice for each one removed.
 ---
 
 ## Changelog
+
+### v1.3.1
+
+#### Bug fix — days >90 no longer causes a crash
+
+**Before:** when the user specified day values entirely outside the valid range (1–90), the
+`valid_number_of_days()` method stripped them from the list but the script continued with an
+empty `days` list.  This eventually caused a `TypeError: must pass an index to rename` crash
+inside `write_to_csv()` because no data rows were generated and `pandas` received `None` for
+column headers.
+
+**After:** `valid_number_of_days()` now raises `argparse.ArgumentTypeError` when all specified
+values are outside the 1–90 range, failing argument parsing immediately with a proper error
+message and usage hint.  If some values are valid and some are not, the invalid ones are removed
+with a console warning and the script continues with the remaining valid days.  The per-value
+warning message has also been improved to explicitly mention the API's 1–90 day limit.
+
+#### Bug fix — empty result set no longer causes a crash
+
+**Before:** when no routers matched the specified filters (or matched routers had no modem
+interfaces), `write_to_csv()` attempted to create a DataFrame from zero rows, causing the same
+`TypeError: must pass an index to rename` crash.
+
+**After:** `write_to_csv()` now checks whether any data rows were generated before attempting
+to write.  If there is no data, it logs a warning and returns early without creating a CSV file.
+
+#### New feature — full invocation logged for debugging
+
+The complete command-line invocation (`sys.argv` joined) is now written to the log file
+immediately after the script version line.  This makes it easy to see exactly how the script was
+called when a user shares their log file for troubleshooting.
+
+#### New feature — modem uptime included in output
+
+The `uptime` field from the net_devices API (seconds since the modem established its link) is
+now included in the CSV output.  The raw seconds value is converted to `HH:MM:SS` format for
+readability.  If the field is not present in the API response, `N/A` is displayed.
+
+---
 
 ### v1.3.0
 
